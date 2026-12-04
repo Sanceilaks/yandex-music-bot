@@ -1,0 +1,172 @@
+import type { PlayerActionResponse } from "../contract";
+import { killMusicStream } from "./ffmpeg";
+import { withChannelLock } from "./playback-lock";
+import {
+  getExistingState,
+  getPlayerStateSnapshot,
+  takeExternalStreams,
+  type ChannelStreamState,
+} from "./player-state";
+import type { TCleanupContext, TMusicContext } from "./context";
+
+const publishPlayerState = (ctx: TCleanupContext, channelId: number): void => {
+  ctx.push?.toAll({ channelId, player: getPlayerStateSnapshot(channelId) });
+};
+
+const channelHasLivePlayback = (state: ChannelStreamState): boolean =>
+  state.streamActive ||
+  state.streamStarting ||
+  state.ffmpegProcess !== null ||
+  state.streamHandle !== null ||
+  state.externalStreams.length > 0 ||
+  state.audioProducer !== null ||
+  state.audioTransport !== null;
+
+const cleanupChannel = (ctx: TCleanupContext, channelId: number): void => {
+  const state = getExistingState(channelId);
+
+  if (!state || state.cleaning) return;
+
+  state.cleaning = true;
+
+  try {
+    killMusicStream(state.ffmpegProcess);
+    state.ffmpegProcess = null;
+
+    if (state.producerCloseHandler && state.audioProducer) {
+      state.audioProducer.observer.off("close", state.producerCloseHandler);
+    }
+
+    if (state.routerCloseHandler && state.router) {
+      state.router.off("@close", state.routerCloseHandler);
+    }
+
+    for (const handle of takeExternalStreams(state)) {
+      try {
+        handle.remove();
+      } catch {}
+    }
+
+    try {
+      state.audioProducer?.close();
+    } catch {}
+
+    try {
+      state.audioTransport?.close();
+    } catch {}
+
+    state.audioProducer = null;
+    state.audioTransport = null;
+    state.router = null;
+    state.routerCloseHandler = null;
+    state.producerCloseHandler = null;
+    state.streamActive = false;
+    state.streamStarting = false;
+    state.paused = false;
+    state.pausedAtEpochMs = null;
+    state.preparedAudio = null;
+    state.audioSsrc = null;
+    state.rtpHost = null;
+    state.audioLocalPort = null;
+
+    publishPlayerState(ctx, channelId);
+  } finally {
+    state.cleaning = false;
+  }
+};
+
+const releaseOwnedResources = (
+  ctx: TCleanupContext,
+  channelId: number,
+  state: ChannelStreamState,
+): void => {
+  if (getExistingState(channelId) === state) {
+    cleanupChannel(ctx, channelId);
+
+    return;
+  }
+
+  killMusicStream(state.ffmpegProcess);
+  state.ffmpegProcess = null;
+
+  if (state.producerCloseHandler && state.audioProducer) {
+    state.audioProducer.observer.off("close", state.producerCloseHandler);
+  }
+
+  if (state.routerCloseHandler && state.router) {
+    state.router.off("@close", state.routerCloseHandler);
+  }
+
+  for (const handle of takeExternalStreams(state)) {
+    try {
+      handle.remove();
+    } catch {}
+  }
+
+  try {
+    state.audioProducer?.close();
+  } catch {}
+
+  try {
+    state.audioTransport?.close();
+  } catch {}
+
+  state.audioProducer = null;
+  state.audioTransport = null;
+  state.streamActive = false;
+  state.streamStarting = false;
+};
+
+const requestChannelStop = (
+  ctx: TCleanupContext,
+  channelId: number,
+  clearQueue: boolean,
+): void => {
+  const state = getExistingState(channelId);
+
+  if (!state || state.cleaning) return;
+
+  // Bump before the lock so an in-flight start sees the cancel after its await
+  // and does not create a second external stream.
+  state.ffmpegEpoch += 1;
+  state.endAction = "stop";
+  state.skipWaiters = 0;
+
+  if (clearQueue) state.queue = [];
+
+  state.currentTrack = null;
+  state.playbackStartedAtEpochMs = null;
+
+  void withChannelLock(channelId, () => {
+    cleanupChannel(ctx, channelId);
+  });
+};
+
+const requireVoiceChannelId = (
+  channelId: number | null | undefined,
+  errorMessage: string,
+): number => {
+  if (!channelId) throw new Error(errorMessage);
+
+  return channelId;
+};
+
+const buildActionResult = (
+  ctx: TMusicContext,
+  message: string,
+  channelId: number,
+): PlayerActionResponse => {
+  publishPlayerState(ctx, channelId);
+
+  return { message, player: getPlayerStateSnapshot(channelId) };
+};
+
+export {
+  buildActionResult,
+  channelHasLivePlayback,
+  cleanupChannel,
+  publishPlayerState,
+  releaseOwnedResources,
+  requestChannelStop,
+  requireVoiceChannelId,
+};

@@ -1,0 +1,77 @@
+# Yandex Music
+
+Плагин Sharkord, который стримит Яндекс Музыку в голосовой канал: поиск, прямая ссылка на трек и плейлист. SDK плагинов v2. YouTube и yt-dlp здесь нет.
+
+Аудио идёт через ffmpeg в RTP (Opus) того же голосового транспорта, что и у music-bot. Ссылка на файл берётся из неофициального API Яндекс Музыки в момент старта трека.
+
+## Откуда API и куда уходит токен
+
+Клиент — [`ya-music-api-ts-lib`](https://github.com/Stmol/yandex-music-api-ts-lib) `1.2.0`, MIT, ноль runtime-зависимостей.
+
+Проверен распакованный `dist` этой версии:
+
+- единственный хост в коде библиотеки — `https://api.music.yandex.net`;
+- ресурсы ходят относительными путями, их клеят к этому base URL;
+- токен уходит только заголовком `Authorization: OAuth …`;
+- HTTP-логирование выключено. Если его включить, библиотека вырезает `Authorization`, `Cookie` и `X-OAuth-Token`. У этого плагина оно не включается, и свой `baseUrl` клиенту не передаётся;
+- скриптов `preinstall` / `install` / `postinstall` / `prepare` у пакета нет.
+
+Свой код плагина после `download-info` ходит за XML только на `api.music.yandex.net`. Готовый mp3 ffmpeg качает с CDN, который вернул сам Яндекс. Хост обязан быть `yandex.ru`, `yandex.com`, `yandex.net`, `yandex.kz`, `yandex.by`, `yandex.uz` или `yandex.ua` (включая поддомены), схема только `https`. На CDN токен не отправляется. Чужой хост отбрасывается до запроса.
+
+`tests/library-hosts.test.ts` проверяет это по установленному пакету.
+
+## Токен
+
+Один токен на весь сервер, в секретной настройке плагина. Плейлист читается этим аккаунтом: закрытый чужой плейлист API не отдаст. Поле секрета обратно в админку не отдаётся, в логи токен не пишется.
+
+Получить токен через implicit flow публичного клиента Яндекс Музыки (отдельного `client_secret` нет):
+
+`https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418abb4b39c32c41195d`
+
+После редиректа `access_token` лежит во фрагменте URL (`#access_token=…`). В настройки плагина вставляется само значение, без слова `OAuth`.
+
+Без Яндекс Плюс API часто отдаёт ~30-секундный отрывок. Плагин его играет и дописывает к названию «(отрывок)».
+
+## Установка
+
+Собрать плагин и положить папку `yandex-music-bot` в каталог плагинов Sharkord, обычно `~/.config/sharkord/plugins`. См. [Data Dir](https://sharkord.com/docs/data-dir).
+
+Либо задать `SHARKORD_PLUGINS_PATH` в `.env`: `bun run build` сам скопирует сборку туда.
+
+При первом запуске плагин скачивает ffmpeg в свой data dir (`plugin-data/yandex-music-bot/bin`) из [plugin-binaries](https://github.com/diogomartino/plugin-binaries/releases/latest). Повторно качать не нужно, каталог переживает обновление плагина.
+
+## Как пользоваться
+
+Кнопка с нотой в верхней панели, пока ты в голосовом канале.
+
+- **Поиск, трек или плейлист.** На пустом канале первый трек сразу играет, остальные встают в очередь. Если уже что-то идёт, всё встаёт в очередь. Трек: `music.yandex.ru/album/…/track/…` или `music.yandex.ru/track/…`. Плейлист: `music.yandex.ru/users/…/playlists/…` или `music.yandex.ru/playlists/…`. Альбом целиком не берётся. Недоступные треки в плейлисте пропускаются.
+- **Стоп** останавливает канал и чистит очередь.
+- **Скип** переходит к следующему.
+- **Перемотка.** Клик или протяжка по полоске времени. FFmpeg стартует трек заново с этого места. На зашифрованном файле перед прыжком он скачивается целиком, так что первый рывок может занять секунду.
+- Громкость стрима не крутится: ffmpeg отдаёт трек как есть. Свою громкость каждый ставит у себя, на карточке стрима в голосовом канале.
+- Наведение на строку очереди: играть сейчас или убрать.
+
+## Права
+
+Все действия требуют `JOIN_VOICE_CHANNELS`. Кнопка в топбаре видна тем же ролям. Сервер проверяет право на каждом вызове. `useCanUseAction` только гасит кнопку в интерфейсе.
+
+`/update-ffmpeg` требует `MANAGE_PLUGINS`. Команда отвечает сразу и качает в фоне. Готовый бинарник подменяется только после успешной загрузки.
+
+## Настройки
+
+- **OAuth-токен** — секрет, см. выше.
+- **Bitrate** — битрейт Opus, по умолчанию `128k`.
+
+## Разработка
+
+Пакеты `@sharkord/*` в npm под этот SDK не ставятся (`workspace:*` из монорепы). После `bun install` их нужно слинковать с соседнего чекаута music-bot:
+
+```sh
+mkdir -p node_modules/@sharkord
+ln -sfn ../../../music-bot/.repos/plugin-builder node_modules/@sharkord/plugin-builder
+ln -sfn ../../../music-bot/.repos/sharkord/packages/plugin-sdk node_modules/@sharkord/plugin-sdk
+ln -sfn ../../../music-bot/.repos/sharkord/packages/shared node_modules/@sharkord/shared
+ln -sfn ../../../music-bot/.repos/sharkord/packages/ui node_modules/@sharkord/ui
+```
+
+`bun test` — разбор ссылок, подпись mp3, allowlist хостов и проверка самой библиотеки. `bun run build` — сборка. Клики по живому Sharkord отсюда не прогонялись.

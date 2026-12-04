@@ -1,0 +1,152 @@
+import { useCanUseAction, usePush } from "@sharkord/plugin-sdk/client";
+import { useCallback, useEffect, useState } from "react";
+import type { PlayerStateSnapshot, TSharkord } from "../contract";
+import { callAction, useCurrentVoiceChannelId } from "./store";
+
+const EMPTY_PLAYER_STATE: PlayerStateSnapshot = {
+  currentSong: null,
+  currentInvokerUserId: null,
+  currentThumbnailUrl: null,
+  streamActive: false,
+  streamStarting: false,
+  paused: false,
+  pausedAtEpochMs: null,
+  playbackStartedAtEpochMs: null,
+  currentTrackDurationSeconds: null,
+  queue: [],
+};
+
+const getErrorMessage = (error: unknown): string =>
+  error instanceof Error && error.message
+    ? error.message
+    : "Что-то пошло не так.";
+
+const formatDuration = (totalSeconds: number | null): string => {
+  if (totalSeconds === null || !Number.isFinite(totalSeconds)) return "--:--";
+
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+  const minutes = Math.floor(safeSeconds / 60);
+  const seconds = safeSeconds % 60;
+
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+};
+
+const useElapsedSeconds = (player: PlayerStateSnapshot): number | null => {
+  const startedAt = player.playbackStartedAtEpochMs;
+  const pausedAt = player.pausedAtEpochMs;
+  const isPlaying = player.streamActive && startedAt !== null;
+  const frozen = player.paused && pausedAt !== null && startedAt !== null;
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!isPlaying || frozen) return;
+
+    setNow(Date.now());
+
+    const interval = window.setInterval(() => setNow(Date.now()), 1000);
+
+    return () => window.clearInterval(interval);
+  }, [isPlaying, frozen, startedAt]);
+
+  if (!isPlaying || startedAt === null) return null;
+
+  const elapsedMs =
+    frozen && pausedAt !== null ? pausedAt - startedAt : now - startedAt;
+  const elapsed = Math.max(0, Math.floor(elapsedMs / 1000));
+
+  return player.currentTrackDurationSeconds === null
+    ? elapsed
+    : Math.min(elapsed, player.currentTrackDurationSeconds);
+};
+
+const usePlayer = () => {
+  const currentVoiceChannelId = useCurrentVoiceChannelId();
+  const can = {
+    play: useCanUseAction<TSharkord>("playMusic"),
+    skip: useCanUseAction<TSharkord>("nextMusic"),
+    stop: useCanUseAction<TSharkord>("stopMusic"),
+    pause: useCanUseAction<TSharkord>("pauseMusic"),
+    seek: useCanUseAction<TSharkord>("seekMusic"),
+    jump: useCanUseAction<TSharkord>("jumpToQueueItem"),
+    remove: useCanUseAction<TSharkord>("removeQueueItem"),
+  };
+  const [player, setPlayer] = useState(EMPTY_PLAYER_STATE);
+  const [error, setError] = useState("");
+  const [isBusy, setIsBusy] = useState(false);
+
+  usePush<TSharkord>(({ channelId, player: pushedPlayer }) => {
+    if (channelId !== currentVoiceChannelId || !pushedPlayer) return;
+
+    setPlayer(pushedPlayer);
+  });
+
+  useEffect(() => {
+    setError("");
+
+    if (!currentVoiceChannelId) {
+      setPlayer(EMPTY_PLAYER_STATE);
+
+      return;
+    }
+
+    let cancelled = false;
+
+    callAction("getPlayerState")
+      .then((state) => {
+        if (!cancelled) setPlayer(state);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentVoiceChannelId]);
+
+  const run = useCallback(
+    async (
+      call: () => Promise<{ message: string; player: PlayerStateSnapshot }>,
+    ) => {
+      setIsBusy(true);
+
+      try {
+        const response = await call();
+
+        setPlayer(response.player);
+        setError("");
+      } catch (err) {
+        setError(getErrorMessage(err));
+      } finally {
+        setIsBusy(false);
+      }
+    },
+    [],
+  );
+
+  const elapsedSeconds = useElapsedSeconds(player);
+  const duration = player.currentTrackDurationSeconds;
+  const progressPercent =
+    elapsedSeconds !== null && duration !== null && duration > 0
+      ? Math.min(100, (elapsedSeconds / duration) * 100)
+      : 0;
+
+  return {
+    can,
+    elapsedSeconds,
+    error,
+    isBusy,
+    isDisconnected: !currentVoiceChannelId,
+    play: (query: string) => run(() => callAction("playMusic", { query })),
+    player,
+    progressPercent,
+    remove: (position: number) =>
+      run(() => callAction("removeQueueItem", { position })),
+    jumpTo: (position: number) =>
+      run(() => callAction("jumpToQueueItem", { position })),
+    skip: () => run(() => callAction("nextMusic")),
+    pause: () => run(() => callAction("pauseMusic")),
+    stop: () => run(() => callAction("stopMusic")),
+    seek: (seconds: number) => run(() => callAction("seekMusic", { seconds })),
+  };
+};
+
+export { formatDuration, usePlayer };
