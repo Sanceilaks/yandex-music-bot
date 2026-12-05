@@ -1,3 +1,5 @@
+type MusicSourceId = "yandex";
+
 type PlayerQueueEntry = {
   position: number;
   label: string;
@@ -29,7 +31,7 @@ type TSharkord = {
       response: PlayerStateSnapshot;
     };
     playMusic: {
-      payload: { query: string };
+      payload: { query: string; source?: MusicSourceId };
       response: PlayerActionResponse;
     };
     removeQueueItem: {
@@ -70,6 +72,7 @@ type TSharkord = {
 };
 
 export type {
+  MusicSourceId,
   PlayerActionResponse,
   PlayerQueueEntry,
   PlayerStateSnapshot,

@@ -23,6 +23,7 @@ const introQueueItem = (invokerUserId: number): QueueItem | null => {
   if (!introFilePath) return null;
 
   return {
+    sourceId: "local",
     trackId: "local:intro",
     label: INTRO_LABEL,
     coverUrl: null,

@@ -11,7 +11,8 @@ import {
 import { introQueueItem } from "./intro";
 import { yandexIconUrl } from "./logo-url";
 import { shouldPrefixIntro } from "./intro-plan";
-import { createClient, resolveAudioUrl, type PlayableTrack, type ResolvedAudio } from "./yandex";
+import { openTrackAudio } from "./sources/registry";
+import type { PlayableTrack, ResolvedAudio } from "./sources/types";
 import {
   channelHasLivePlayback,
   cleanupChannel,
@@ -92,19 +93,7 @@ const startMusicStream = async (
   let spawned: Awaited<ReturnType<typeof spawnMusicStream>> | null = null;
 
   try {
-    let audio: ResolvedAudio;
-
-    if (track.localFilePath) {
-      audio = {
-        url: track.localFilePath,
-        preview: false,
-        decryptionKey: null,
-        codec: "mp3",
-      };
-    } else {
-      const client = createClient(options.token);
-      audio = await resolveAudioUrl(client, options.token, track.trackId);
-    }
+    const audio: ResolvedAudio = await openTrackAudio(track, options);
 
     if (!stillCurrent()) return cancelStart(null);
 
@@ -174,6 +163,7 @@ const startMusicStream = async (
       url: audio.url,
       decryptionKey: audio.decryptionKey,
       codec: audio.codec,
+      remove: audio.remove ?? null,
     };
     state.audioSsrc = audioSsrc;
     state.rtpHost = ip;

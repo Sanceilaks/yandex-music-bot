@@ -47,17 +47,10 @@ const onLoad = async (ctx: TMusicContext) => {
     },
   ] as const);
 
-  const getPlaybackSettings = (): PlaybackSettings => {
-    const token = settings.get("token").trim();
-
-    if (!token) {
-      throw new Error(
-        "В настройках плагина не задан OAuth-токен Яндекс Музыки.",
-      );
-    }
-
-    return { token, bitrate: settings.get("bitrate") };
-  };
+  const getPlaybackSettings = (): PlaybackSettings => ({
+    token: settings.get("token").trim(),
+    bitrate: settings.get("bitrate"),
+  });
 
   ctx.events.on("voice:runtime_closed", ({ channelId }) => {
     requestChannelStop(ctx, channelId, true);

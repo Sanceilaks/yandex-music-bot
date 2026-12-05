@@ -135,7 +135,8 @@ const usePlayer = () => {
     error,
     isBusy,
     isDisconnected: !currentVoiceChannelId,
-    play: (query: string) => run(() => callAction("playMusic", { query })),
+    play: (query: string) =>
+      run(() => callAction("playMusic", { query, source: "yandex" })),
     player,
     progressPercent,
     remove: (position: number) =>

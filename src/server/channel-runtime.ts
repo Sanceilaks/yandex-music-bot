@@ -64,12 +64,15 @@ const cleanupChannel = (ctx: TCleanupContext, channelId: number): void => {
     state.streamStarting = false;
     state.paused = false;
     state.pausedAtEpochMs = null;
+    const removePrepared = state.preparedAudio?.remove ?? null;
+
     state.preparedAudio = null;
     state.audioSsrc = null;
     state.rtpHost = null;
     state.audioLocalPort = null;
 
     publishPlayerState(ctx, channelId);
+    void removePrepared?.();
   } finally {
     state.cleaning = false;
   }

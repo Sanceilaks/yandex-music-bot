@@ -8,6 +8,7 @@ import {
   type Playlist,
 } from "ya-music-api-ts-lib";
 import { fetchTrackFile } from "./decrypt";
+import type { PlayableOrigin, PlayableTrack, ResolvedAudio } from "./sources/types";
 
 const YANDEX_MUSIC_API_BASE_URL = "https://api.music.yandex.net";
 const YANDEX_MUSIC_API_HOST = new URL(YANDEX_MUSIC_API_BASE_URL).hostname;
@@ -21,28 +22,13 @@ const DOWNLOAD_SIGN_SALT = "XGRlBW9FXlekgbPrRHuSiA";
 const YANDEX_HOST =
   /(?:^|\.)yandex\.(?:ru|com|net|kz|by|uz|ua)$/i;
 
-type PlayableSource = "search" | "link" | "playlist";
-
-type PlayableTrack = {
-  trackId: string;
-  label: string;
-  coverUrl: string | null;
-  durationSeconds: number | null;
-  source: PlayableSource;
-};
+type PlayableSource = PlayableOrigin;
 
 type DownloadVariant = {
   codec?: string;
   bitrateInKbps?: number;
   downloadInfoUrl?: string;
   preview?: boolean;
-};
-
-type ResolvedAudio = {
-  url: string;
-  preview: boolean;
-  decryptionKey: string | null;
-  codec: string | null;
 };
 
 const createClient = (token: string): YandexMusicClient =>
@@ -203,6 +189,7 @@ const playableFromTrack = (
   const title = track.displayTitle ?? "Без названия";
 
   return {
+    sourceId: "yandex",
     trackId,
     label: artists ? `${artists} — ${title}` : title,
     coverUrl: track.getCoverUrl("200x200"),
@@ -258,6 +245,7 @@ const playableFromRaw = (
       : null;
 
   return {
+    sourceId: "yandex",
     trackId,
     label: artists ? `${artists} — ${title}` : title,
     coverUrl: coverUri ? coverUrlFromUri(coverUri) : null,

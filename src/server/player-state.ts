@@ -7,7 +7,7 @@ import type {
 } from "@sharkord/plugin-sdk";
 import type { PlayerQueueEntry, PlayerStateSnapshot } from "../contract";
 import type { TSpawnedStreamProcess } from "./ffmpeg";
-import type { PlayableTrack } from "./yandex";
+import type { PlayableTrack } from "./sources/types";
 
 type QueueItem = PlayableTrack & {
   invokerUserId: number;
@@ -45,6 +45,7 @@ type PreparedAudio = {
   url: string;
   decryptionKey: string | null;
   codec: string | null;
+  remove: (() => Promise<void>) | null;
 };
 
 const channelStreams = new Map<number, ChannelStreamState>();

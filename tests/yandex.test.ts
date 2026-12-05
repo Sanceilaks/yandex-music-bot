@@ -205,6 +205,7 @@ describe("tracks", () => {
     );
 
     expect(playable).toEqual({
+      sourceId: "yandex",
       trackId: "10:20",
       label: "Band, Guest — Song",
       coverUrl: "https://avatars.yandex.net/get-music-content/x/200x200",

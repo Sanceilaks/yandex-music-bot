@@ -3,13 +3,7 @@ import { beginSkip, withChannelLock } from "./playback-lock";
 import { getExistingState, getPlayerStateSnapshot, getState, removeQueueItem } from "./player-state";
 import { signalMusicStream } from "./ffmpeg";
 import { assertFfmpegReady } from "./ffmpeg-status";
-import {
-  classifyQuery,
-  createClient,
-  playlistByLink,
-  searchTrack,
-  trackByLink,
-} from "./yandex";
+import { resolveMusic } from "./sources/registry";
 import { buildActionResult, channelHasLivePlayback, requireVoiceChannelId } from "./channel-runtime";
 import type { PlaybackSettings, TMusicContext } from "./context";
 import {
@@ -34,7 +28,7 @@ const registerPlayerActions = (
 
   ctx.actions.register({
     name: "playMusic",
-    description: "Plays a Yandex Music track or playlist, or queues it",
+    description: "Plays a track or playlist from Yandex Music, or queues it",
     requires: Permission.JOIN_VOICE_CHANNELS,
     executes: async (invoker, payload) => {
       await assertFfmpegReady();
@@ -44,17 +38,7 @@ const registerPlayerActions = (
         "Зайди в голосовой канал, потом включай.",
       );
       const options = getPlaybackSettings();
-      const query = classifyQuery(payload.query);
-      const client = createClient(options.token);
-      const loaded =
-        query.kind === "search"
-          ? { title: null, tracks: [await searchTrack(client, query.text)] }
-          : query.kind === "track"
-            ? {
-                title: null,
-                tracks: [await trackByLink(client, query.trackId, query.albumId)],
-              }
-            : await playlistByLink(client, query);
+      const loaded = await resolveMusic(payload.query, payload.source, options);
       const message = await withChannelLock(channelId, () =>
         queueOrStart(ctx, channelId, loaded.tracks, invoker.userId, options),
       );

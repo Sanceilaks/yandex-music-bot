@@ -39,7 +39,9 @@ await fs.writeFile(
 
 const pluginsPath = process.env.SHARKORD_PLUGINS_PATH;
 
-const result = await build({ sdkVersion: PLUGIN_SDK_VERSION });
+const result = await build({
+  sdkVersion: PLUGIN_SDK_VERSION,
+});
 
 if (pluginsPath) {
   const targetPath = path.join(pluginsPath, path.basename(result.outDir));
