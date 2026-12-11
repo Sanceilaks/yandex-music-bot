@@ -7,7 +7,6 @@ import { useUserName } from "./store";
 import { panelStyle } from "./styles";
 import { formatDuration, usePlayer } from "./use-player";
 
-const PLAYER_LABEL = "Плеер Яндекс Музыки";
 
 type PlayerPanelProps = {
   controller: ReturnType<typeof usePlayer>;
@@ -259,12 +258,12 @@ const Player = memo(() => {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip content={PLAYER_LABEL}>
+      <Tooltip content={"Яндекс Музыка"}>
         <PopoverTrigger asChild>
           <Button
             variant="ghost"
             size="icon"
-            aria-label={PLAYER_LABEL}
+            aria-label={"Яндекс Музыка"}
             style={{ position: "relative" }}
           >
             <img
