@@ -7,6 +7,7 @@ import { useUserName } from "./store";
 import { panelStyle } from "./styles";
 import { formatDuration, usePlayer } from "./use-player";
 
+
 type PlayerPanelProps = {
   controller: ReturnType<typeof usePlayer>;
 };
@@ -257,24 +258,26 @@ const Player = memo(() => {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Плеер Яндекс Музыки"
-          style={{ position: "relative" }}
-        >
-          <img
-            src={yandexIconUrl}
-            alt=""
-            width={22}
-            height={22}
-            draggable={false}
-            style={{ display: "block", objectFit: "contain" }}
-          />
-          {controller.player.streamActive ? <span className="ym-dot" /> : null}
-        </Button>
-      </PopoverTrigger>
+      <Tooltip content={"Яндекс Музыка"}>
+        <PopoverTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={"Яндекс Музыка"}
+            style={{ position: "relative" }}
+          >
+            <img
+              src={yandexIconUrl}
+              alt=""
+              width={22}
+              height={22}
+              draggable={false}
+              style={{ display: "block", objectFit: "contain" }}
+            />
+            {controller.player.streamActive ? <span className="ym-dot" /> : null}
+          </Button>
+        </PopoverTrigger>
+      </Tooltip>
 
       <PopoverContent align="end" style={panelStyle}>
         <PlayerPanel controller={controller} />
