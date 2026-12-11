@@ -83,8 +83,8 @@ const PlayerPanel = ({ controller }: PlayerPanelProps) => {
           <input
             className="ym-search-input"
             value={query}
-            placeholder="Поиск, трек или плейлист"
-            aria-label="Поиск, трек или плейлист"
+            placeholder="Трек, альбом или плейлист"
+            aria-label="Поиск, трек, альбом или плейлист"
             disabled={!can.play}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -129,7 +129,7 @@ const PlayerPanel = ({ controller }: PlayerPanelProps) => {
               ? "Нет прав крутить плеер"
               : isPlaying && addedBy
                 ? `Включил ${addedBy}`
-                : "Напиши трек сверху или вставь ссылку на плейлист"}
+                : "Напиши трек сверху или вставь ссылку на альбом или плейлист"}
           </div>
         </div>
       </div>
