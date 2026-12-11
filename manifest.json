@@ -4,5 +4,5 @@
   "author": "voidptr_t",
   "description": "Streams Yandex Music into a voice channel: search, track links, and My Wave.",
   "sdkVersion": 2,
-  "version": "0.1.13"
+  "version": "0.1.14"
 }
